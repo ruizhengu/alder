@@ -1,0 +1,147 @@
+"""Normalized conversation data structures shared across all Alder parsers."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+
+from alder.models import SourceTool
+from alder.schema import NodeAnchor, estimate_tokens
+
+
+def unix_to_iso(ts: float | int | None) -> str | None:
+    """Convert Unix epoch seconds to an ISO 8601 UTC timestamp."""
+    if ts is None:
+        return None
+    try:
+        dt = datetime.fromtimestamp(float(ts), tz=timezone.utc).replace(microsecond=0)
+        return dt.isoformat().replace("+00:00", "Z")
+    except (ValueError, OSError, OverflowError, TypeError):
+        return None
+
+
+@dataclass(slots=True)
+class Turn:
+    id: str
+    index: int
+    role: str  # "user" | "assistant" | "system"
+    text: str
+    timestamp: str | None = None
+    model: str | None = None
+    tool_calls_stripped: int = 0
+    thinking_stripped: bool = False
+    citations: list[str] = field(default_factory=list)
+    raw_chars: int = 0
+    retained_chars: int = 0
+    noise_tags: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.retained_chars == 0 and self.text:
+            self.retained_chars = len(self.text)
+        if self.raw_chars < self.retained_chars:
+            self.raw_chars = self.retained_chars
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "index": self.index,
+            "role": self.role,
+            "text": self.text,
+            "timestamp": self.timestamp,
+            "model": self.model,
+            "tool_calls_stripped": self.tool_calls_stripped,
+            "thinking_stripped": self.thinking_stripped,
+            "citations": list(self.citations),
+            "raw_chars": self.raw_chars,
+            "retained_chars": self.retained_chars,
+            "noise_tags": list(self.noise_tags),
+            "metadata": dict(self.metadata),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Turn":
+        return cls(
+            id=str(data["id"]),
+            index=int(data.get("index", 0)),
+            role=str(data.get("role", "assistant")),
+            text=str(data.get("text", "")),
+            timestamp=data.get("timestamp"),
+            model=data.get("model"),
+            tool_calls_stripped=int(data.get("tool_calls_stripped", 0)),
+            thinking_stripped=bool(data.get("thinking_stripped", False)),
+            citations=[str(c) for c in data.get("citations", [])],
+            raw_chars=int(data.get("raw_chars", 0)),
+            retained_chars=int(data.get("retained_chars", 0)),
+            noise_tags=[str(t) for t in data.get("noise_tags", [])],
+            metadata=dict(data.get("metadata", {})),
+        )
+
+
+@dataclass(slots=True)
+class NoiseReport:
+    raw_events: int = 0
+    retained_turns: int = 0
+    dropped_events: int = 0
+    tool_blocks_stripped: int = 0
+    thinking_blocks_stripped: int = 0
+    raw_chars: int = 0
+    retained_chars: int = 0
+    estimated_tokens_before: int = 0
+    estimated_tokens_after: int = 0
+
+    @property
+    def char_reduction_ratio(self) -> float:
+        if self.raw_chars <= 0:
+            return 0.0
+        reduced = max(0, self.raw_chars - self.retained_chars)
+        return round(reduced / self.raw_chars, 4)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "raw_events": self.raw_events,
+            "retained_turns": self.retained_turns,
+            "dropped_events": self.dropped_events,
+            "tool_blocks_stripped": self.tool_blocks_stripped,
+            "thinking_blocks_stripped": self.thinking_blocks_stripped,
+            "raw_chars": self.raw_chars,
+            "retained_chars": self.retained_chars,
+            "char_reduction_ratio": self.char_reduction_ratio,
+            "estimated_tokens_before": self.estimated_tokens_before,
+            "estimated_tokens_after": self.estimated_tokens_after,
+        }
+
+
+@dataclass(slots=True)
+class Conversation:
+    id: str
+    title: str
+    source_tool: SourceTool
+    turns: list[Turn] = field(default_factory=list)
+    created_at: str | None = None
+    updated_at: str | None = None
+    source_path: str | None = None
+    anchors: list[NodeAnchor] = field(default_factory=list)
+    noise_report: NoiseReport = field(default_factory=NoiseReport)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def estimated_tokens(self) -> int:
+        return sum(estimate_tokens(t.text) for t in self.turns)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "source_tool": self.source_tool.value,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "source_path": self.source_path,
+            "anchors": [
+                {"tree_id": a.tree_id, "node_id": a.node_id, "token": a.format()}
+                for a in self.anchors
+            ],
+            "noise_report": self.noise_report.to_dict(),
+            "metadata": dict(self.metadata),
+            "turns": [t.to_dict() for t in self.turns],
+        }
