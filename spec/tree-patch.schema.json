@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ruizhengu/alder/spec/tree-patch.schema.json",
+  "title": "Alder Incremental Tree-Patch Contract v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "batch_id",
+    "tree_id",
+    "operations"
+  ],
+  "properties": {
+    "schema_version": { "const": "0.1" },
+    "batch_id": { "type": "string", "minLength": 1 },
+    "tree_id": { "type": "string", "minLength": 1 },
+    "source_conversation_id": { "type": ["string", "null"], "default": null },
+    "model": { "type": ["string", "null"], "default": null },
+    "created_at": { "type": ["string", "null"], "default": null },
+    "operations": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/AddNodeOp" },
+          { "$ref": "#/$defs/UpdateConclusionOp" },
+          { "$ref": "#/$defs/AddOpenQuestionOp" },
+          { "$ref": "#/$defs/ResolveQuestionOp" },
+          { "$ref": "#/$defs/AttachProvenanceOp" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "AddNodeOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "parent_id", "title"],
+      "properties": {
+        "op": { "const": "ADD_NODE" },
+        "node_id": { "type": ["string", "null"] },
+        "parent_id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string", "default": "" },
+        "conclusions": {
+          "type": "array",
+          "items": { "type": "object" },
+          "default": []
+        },
+        "decision_rationales": {
+          "type": "array",
+          "items": { "type": "object" },
+          "default": []
+        },
+        "open_questions": {
+          "type": "array",
+          "items": { "type": "object" },
+          "default": []
+        },
+        "provenance": {
+          "type": "array",
+          "items": { "type": "object" },
+          "default": []
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        }
+      }
+    },
+    "UpdateConclusionOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "node_id", "text"],
+      "properties": {
+        "op": { "const": "UPDATE_CONCLUSION" },
+        "node_id": { "type": "string", "minLength": 1 },
+        "conclusion_id": { "type": ["string", "null"] },
+        "text": { "type": "string", "minLength": 1 },
+        "confidence": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "default": "medium"
+        },
+        "provenance": {
+          "type": "array",
+          "items": { "type": "object" },
+          "default": []
+        },
+        "force": { "type": "boolean", "default": false }
+      }
+    },
+    "AddOpenQuestionOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "node_id", "question"],
+      "properties": {
+        "op": { "const": "ADD_OPEN_QUESTION" },
+        "node_id": { "type": "string", "minLength": 1 },
+        "question_id": { "type": ["string", "null"] },
+        "question": { "type": "string", "minLength": 1 },
+        "provenance": {
+          "type": "array",
+          "items": { "type": "object" },
+          "default": []
+        }
+      }
+    },
+    "ResolveQuestionOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "node_id", "question_id", "resolution"],
+      "properties": {
+        "op": { "const": "RESOLVE_QUESTION" },
+        "node_id": { "type": "string", "minLength": 1 },
+        "question_id": { "type": "string", "minLength": 1 },
+        "resolution": { "type": "string", "minLength": 1 },
+        "add_as_conclusion": { "type": "boolean", "default": true },
+        "provenance": {
+          "type": "array",
+          "items": { "type": "object" },
+          "default": []
+        }
+      }
+    },
+    "AttachProvenanceOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "node_id", "provenance"],
+      "properties": {
+        "op": { "const": "ATTACH_PROVENANCE" },
+        "node_id": { "type": "string", "minLength": 1 },
+        "provenance": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "object" }
+        },
+        "conclusion_id": { "type": ["string", "null"] },
+        "question_id": { "type": ["string", "null"] },
+        "decision_rationale": { "type": ["object", "null"] }
+      }
+    }
+  }
+}
