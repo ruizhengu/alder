@@ -12,6 +12,7 @@ from alder.parsers import (
     parse_directory,
     parse_file,
     parse_markdown_paste,
+    parse_text,
 )
 from alder.parsers.noise_filter import filter_turn_text
 
@@ -143,6 +144,22 @@ class TestParsersAndNoiseFilter(unittest.TestCase):
             },
         )
         self.assertEqual(detect_file_source(FIXTURES / "codex_rollout.jsonl"), SourceTool.CODEX)
+
+    def test_parse_text_handles_single_object_claude_and_enforces_vscdb_guard(self) -> None:
+        single_claude = (
+            '{"uuid":"c_single","name":"Single Claude JSON","chat_messages":'
+            '[{"uuid":"m1","sender":"human","text":"Why FTS5?"},'
+            '{"uuid":"m2","sender":"assistant","text":"Decision: FTS5 is zero-dependency."}]}'
+        )
+        convs = parse_text(single_claude)
+        self.assertEqual(len(convs), 1)
+        self.assertEqual(convs[0].source_tool, SourceTool.CLAUDE)
+        self.assertEqual(len(convs[0].turns), 2)
+
+        # Unconditionally blocks state.vscdb even when explicit source="cursor" is supplied
+        for bad_name in ("/Users/me/globalStorage/state.vscdb", "workspace.sqlite3", "cache.db"):
+            with self.assertRaises(ValueError):
+                parse_text("{}", filename=bad_name, source="cursor")
 
 
 if __name__ == "__main__":

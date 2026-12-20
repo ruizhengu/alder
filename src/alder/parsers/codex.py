@@ -7,9 +7,15 @@ from pathlib import Path
 from typing import Any
 
 from alder.models import SourceTool
-from alder.parsers.base import Conversation, NoiseReport, Turn
+from alder.parsers.base import (
+    Conversation,
+    NoiseReport,
+    Turn,
+    collect_anchors,
+    iter_jsonl_objects,
+)
 from alder.parsers.noise_filter import NoiseFilterConfig, apply_noise_filter
-from alder.schema import NodeAnchor, estimate_tokens, extract_node_anchors
+from alder.schema import estimate_tokens
 
 
 def _extract_codex_content(content: Any) -> str:
@@ -38,19 +44,7 @@ def parse_codex_jsonl(
     noise_config: NoiseFilterConfig | None = None,
 ) -> Conversation:
     """Parse a Codex CLI rollout JSONL session with tool/reasoning noise filtering."""
-    events: list[dict[str, Any]] = []
-    raw_chars = 0
-    for line in lines:
-        stripped = line.strip()
-        if not stripped:
-            continue
-        raw_chars += len(stripped)
-        try:
-            obj = json.loads(stripped)
-            if isinstance(obj, dict):
-                events.append(obj)
-        except json.JSONDecodeError:
-            continue
+    events, raw_chars = iter_jsonl_objects(lines)
 
     session_id = "codex_session"
     cwd: str | None = None
@@ -61,8 +55,6 @@ def parse_codex_jsonl(
     updated_at: str | None = None
 
     turns: list[Turn] = []
-    anchors: list[NodeAnchor] = []
-    seen_anchors: set[tuple[str | None, str]] = set()
 
     dropped_events = 0
     tool_blocks_stripped = 0
@@ -109,11 +101,6 @@ def parse_codex_jsonl(
                 if not text:
                     dropped_events += 1
                     continue
-                for anchor in extract_node_anchors(text):
-                    key = (anchor.tree_id, anchor.node_id)
-                    if key not in seen_anchors:
-                        seen_anchors.add(key)
-                        anchors.append(anchor)
                 turns.append(
                     Turn(
                         id=f"codex_ev_{idx}",
@@ -177,12 +164,6 @@ def parse_codex_jsonl(
                 if turns and turns[-1].role == role and turns[-1].text == text:
                     dropped_events += 1
                     continue
-                if role == "user":
-                    for anchor in extract_node_anchors(text):
-                        key = (anchor.tree_id, anchor.node_id)
-                        if key not in seen_anchors:
-                            seen_anchors.add(key)
-                            anchors.append(anchor)
                 turns.append(
                     Turn(
                         id=str(payload.get("id") or f"codex_ri_{idx}"),
@@ -211,7 +192,7 @@ def parse_codex_jsonl(
         created_at=created_at,
         updated_at=updated_at,
         source_path=source_path,
-        anchors=anchors,
+        anchors=collect_anchors(t.text for t in turns if t.role == "user"),
         noise_report=NoiseReport(
             raw_events=len(events),
             retained_turns=len(turns),

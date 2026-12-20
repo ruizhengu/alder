@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from alder.models import SourceTool
-from alder.parsers.base import Conversation, NoiseReport, Turn
+from alder.parsers.base import Conversation, NoiseReport, Turn, collect_anchors
 from alder.parsers.noise_filter import NoiseFilterConfig, apply_noise_filter
-from alder.schema import NodeAnchor, estimate_tokens, extract_node_anchors
+from alder.schema import estimate_tokens
 
 
 def _extract_claude_message(msg: dict[str, Any]) -> tuple[str, int, bool, int]:
@@ -57,8 +57,6 @@ def _parse_single_claude_conversation(
     messages = raw.get("chat_messages") or []
 
     turns: list[Turn] = []
-    anchors: list[NodeAnchor] = []
-    seen_anchors: set[tuple[str | None, str]] = set()
 
     raw_events = len(messages)
     dropped_events = 0
@@ -84,13 +82,6 @@ def _parse_single_claude_conversation(
         if role not in {"user", "assistant"} or not text:
             dropped_events += 1
             continue
-
-        if role == "user":
-            for anchor in extract_node_anchors(text):
-                key = (anchor.tree_id, anchor.node_id)
-                if key not in seen_anchors:
-                    seen_anchors.add(key)
-                    anchors.append(anchor)
 
         attached_files = [
             str(f.get("file_name"))
@@ -121,7 +112,7 @@ def _parse_single_claude_conversation(
         created_at=raw.get("created_at"),
         updated_at=raw.get("updated_at"),
         source_path=source_path,
-        anchors=anchors,
+        anchors=collect_anchors(t.text for t in turns if t.role == "user"),
         noise_report=NoiseReport(
             raw_events=raw_events,
             retained_turns=len(turns),

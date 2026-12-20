@@ -11,9 +11,16 @@ from pathlib import Path
 from typing import Any
 
 from alder.models import SourceTool
-from alder.parsers.base import Conversation, NoiseReport, Turn, unix_to_iso
+from alder.parsers.base import (
+    Conversation,
+    NoiseReport,
+    Turn,
+    collect_anchors,
+    iter_jsonl_objects,
+    unix_to_iso,
+)
 from alder.parsers.noise_filter import NoiseFilterConfig, apply_noise_filter
-from alder.schema import NodeAnchor, estimate_tokens, extract_node_anchors
+from alder.schema import estimate_tokens
 
 
 def parse_cursor_jsonl(
@@ -26,23 +33,9 @@ def parse_cursor_jsonl(
     noise_config: NoiseFilterConfig | None = None,
 ) -> Conversation:
     """Parse a Cursor Composer 2+ agent-transcript JSONL file."""
-    events: list[dict[str, Any]] = []
-    raw_chars = 0
-    for line in lines:
-        stripped = line.strip()
-        if not stripped:
-            continue
-        raw_chars += len(stripped)
-        try:
-            obj = json.loads(stripped)
-            if isinstance(obj, dict):
-                events.append(obj)
-        except json.JSONDecodeError:
-            continue
+    events, raw_chars = iter_jsonl_objects(lines)
 
     turns: list[Turn] = []
-    anchors: list[NodeAnchor] = []
-    seen_anchors: set[tuple[str | None, str]] = set()
 
     dropped_events = 0
     tool_blocks_stripped = 0
@@ -91,13 +84,6 @@ def parse_cursor_jsonl(
             dropped_events += 1
             continue
 
-        if role == "user":
-            for anchor in extract_node_anchors(joined):
-                key = (anchor.tree_id, anchor.node_id)
-                if key not in seen_anchors:
-                    seen_anchors.add(key)
-                    anchors.append(anchor)
-
         ts = ev.get("timestamp") if isinstance(ev.get("timestamp"), str) else fallback_timestamp
         turns.append(
             Turn(
@@ -125,7 +111,7 @@ def parse_cursor_jsonl(
         created_at=fallback_timestamp,
         updated_at=fallback_timestamp,
         source_path=source_path,
-        anchors=anchors,
+        anchors=collect_anchors(t.text for t in turns if t.role == "user"),
         noise_report=NoiseReport(
             raw_events=len(events),
             retained_turns=len(turns),

@@ -7,9 +7,9 @@ import re
 from pathlib import Path
 
 from alder.models import SourceTool
-from alder.parsers.base import Conversation, NoiseReport, Turn
+from alder.parsers.base import Conversation, NoiseReport, Turn, collect_anchors
 from alder.parsers.noise_filter import NoiseFilterConfig, apply_noise_filter
-from alder.schema import NodeAnchor, estimate_tokens, extract_node_anchors
+from alder.schema import estimate_tokens
 
 _SPEAKER_HEADING_RE = re.compile(
     r"^(?:#{1,4}\s*|\*\*)?(?P<label>"
@@ -92,19 +92,12 @@ def parse_markdown_paste(
         turns_raw.append((current_role, current_buf))
 
     turns: list[Turn] = []
-    anchors: list[NodeAnchor] = []
-    seen_anchors: set[tuple[str | None, str]] = set()
 
     for idx, (role, buf) in enumerate(turns_raw):
         body = "\n".join(buf).strip()
         if not body:
             continue
         citations = list(dict.fromkeys(_CITATION_URL_RE.findall(body)))
-        for anchor in extract_node_anchors(body):
-            key = (anchor.tree_id, anchor.node_id)
-            if key not in seen_anchors:
-                seen_anchors.add(key)
-                anchors.append(anchor)
         turns.append(
             Turn(
                 id=f"md_{idx}",
@@ -131,7 +124,7 @@ def parse_markdown_paste(
         source_tool=detected_tool,
         turns=turns,
         source_path=source_path,
-        anchors=anchors,
+        anchors=collect_anchors(t.text for t in turns),
         noise_report=NoiseReport(
             raw_events=len(turns_raw),
             retained_turns=len(turns),

@@ -4,10 +4,42 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+import json
+from typing import Any, Iterable
 
 from alder.models import SourceTool
-from alder.schema import NodeAnchor, estimate_tokens
+from alder.schema import NodeAnchor, estimate_tokens, extract_node_anchors
+
+
+def collect_anchors(texts: Iterable[str]) -> list[NodeAnchor]:
+    """Collect deduplicated NodeAnchor references in order across multiple texts."""
+    seen: set[tuple[str | None, str]] = set()
+    anchors: list[NodeAnchor] = []
+    for text in texts:
+        for anchor in extract_node_anchors(text):
+            key = (anchor.tree_id, anchor.node_id)
+            if key not in seen:
+                seen.add(key)
+                anchors.append(anchor)
+    return anchors
+
+
+def iter_jsonl_objects(lines: Iterable[str]) -> tuple[list[dict[str, Any]], int]:
+    """Parse valid JSON dict objects from JSONL lines, returning (objects, raw_chars)."""
+    events: list[dict[str, Any]] = []
+    raw_chars = 0
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        raw_chars += len(stripped)
+        try:
+            obj = json.loads(stripped)
+            if isinstance(obj, dict):
+                events.append(obj)
+        except json.JSONDecodeError:
+            continue
+    return events, raw_chars
 
 
 def unix_to_iso(ts: float | int | None) -> str | None:

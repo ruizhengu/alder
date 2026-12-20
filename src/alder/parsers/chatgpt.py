@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from alder.models import SourceTool
-from alder.parsers.base import Conversation, NoiseReport, Turn, unix_to_iso
+from alder.parsers.base import Conversation, NoiseReport, Turn, collect_anchors, unix_to_iso
 from alder.parsers.noise_filter import NoiseFilterConfig, apply_noise_filter
-from alder.schema import NodeAnchor, estimate_tokens, extract_node_anchors
+from alder.schema import estimate_tokens
 
 
 def _extract_part_text(parts: list[Any]) -> str:
@@ -58,8 +58,6 @@ def _parse_single_conversation(
     )
 
     turns: list[Turn] = []
-    anchors: list[NodeAnchor] = []
-    seen_anchors: set[tuple[str | None, str]] = set()
 
     raw_events = len(lineage)
     dropped_events = 0
@@ -106,13 +104,6 @@ def _parse_single_conversation(
             dropped_events += 1
             continue
 
-        if role == "user":
-            for anchor in extract_node_anchors(raw_text):
-                key = (anchor.tree_id, anchor.node_id)
-                if key not in seen_anchors:
-                    seen_anchors.add(key)
-                    anchors.append(anchor)
-
         turns.append(
             Turn(
                 id=str(msg.get("id") or node.get("id") or f"turn_{len(turns)}"),
@@ -134,7 +125,7 @@ def _parse_single_conversation(
         created_at=unix_to_iso(raw.get("create_time")),
         updated_at=unix_to_iso(raw.get("update_time")),
         source_path=source_path,
-        anchors=anchors,
+        anchors=collect_anchors(t.text for t in turns if t.role == "user"),
         noise_report=NoiseReport(
             raw_events=raw_events,
             retained_turns=len(turns),
