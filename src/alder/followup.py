@@ -86,6 +86,37 @@ def build_structured_context_prompt(
     return anchor, "\n".join(lines)
 
 
+_WEB_PREFILL_TARGETS: dict[str, tuple[str, str, str]] = {
+    "perplexity": (
+        "https://www.perplexity.ai/search?q=",
+        "https://www.perplexity.ai/",
+        "Opens Perplexity with pre-filled structured context and Node Anchor.",
+    ),
+    "chatgpt": (
+        "https://chatgpt.com/?q=",
+        "https://chatgpt.com/",
+        "Fast path for short ChatGPT web prompts with Node Anchor.",
+    ),
+}
+
+_WEB_COPY_TARGETS: dict[str, tuple[str, str]] = {
+    "claude": (
+        "https://claude.ai/new",
+        "claude.ai/new?q= is deprecated; copy structured context + Node Anchor and paste into Claude.",
+    ),
+    "gemini": (
+        "https://gemini.google.com/app",
+        "Gemini has no ?q= pre-fill; copy structured context + Node Anchor and paste into Gemini.",
+    ),
+}
+
+_CLI_TARGETS: dict[str, tuple[str, str]] = {
+    "claude_code": ("claude", "Run in your project directory to continue this branch in Claude Code."),
+    "claude-code": ("claude", "Run in your project directory to continue this branch in Claude Code."),
+    "codex": ("codex", "Run in your project directory to continue this branch in Codex CLI."),
+}
+
+
 def build_followup_handoff(
     tree: TopicTree,
     node_id: str,
@@ -97,86 +128,48 @@ def build_followup_handoff(
     anchor, prompt_text = build_structured_context_prompt(tree, node_id, question=question)
     raw_target = target_tool.value if isinstance(target_tool, SourceTool) else str(target_tool).strip().lower()
 
-    if raw_target == "perplexity":
-        prefill_url = f"https://www.perplexity.ai/search?q={quote_plus(prompt_text)}"
+    if raw_target in _WEB_PREFILL_TARGETS:
+        prefill_prefix, fallback_url, note = _WEB_PREFILL_TARGETS[raw_target]
+        prefill_url = f"{prefill_prefix}{quote_plus(prompt_text)}"
         if len(prefill_url) <= MAX_QUERY_URL_LENGTH:
             return FollowUpHandoff(
-                target_tool="perplexity",
+                target_tool=raw_target,
                 handoff_mode="url_prefill",
                 anchor=anchor,
                 prompt_text=prompt_text,
                 launch_url=prefill_url,
-                note="Opens Perplexity with pre-filled structured context and Node Anchor.",
+                note=note,
             )
         return FollowUpHandoff(
-            target_tool="perplexity",
+            target_tool=raw_target,
             handoff_mode="copy_and_open",
             anchor=anchor,
             prompt_text=prompt_text,
-            launch_url="https://www.perplexity.ai/",
-            note="Prompt exceeds safe URL length; copy prompt_text and paste into Perplexity.",
+            launch_url=fallback_url,
+            note=f"Prompt exceeds safe ?q= URL length; copy prompt_text and paste into {raw_target}.",
         )
 
-    if raw_target == "chatgpt":
-        prefill_url = f"https://chatgpt.com/?q={quote_plus(prompt_text)}"
-        if len(prefill_url) <= MAX_QUERY_URL_LENGTH:
-            return FollowUpHandoff(
-                target_tool="chatgpt",
-                handoff_mode="url_prefill",
-                anchor=anchor,
-                prompt_text=prompt_text,
-                launch_url=prefill_url,
-                note="Fast path for short ChatGPT web prompts with Node Anchor.",
-            )
+    if raw_target in _WEB_COPY_TARGETS:
+        launch_url, note = _WEB_COPY_TARGETS[raw_target]
         return FollowUpHandoff(
-            target_tool="chatgpt",
+            target_tool=raw_target,
             handoff_mode="copy_and_open",
             anchor=anchor,
             prompt_text=prompt_text,
-            launch_url="https://chatgpt.com/",
-            note="Prompt exceeds safe ?q= length; copy prompt_text and paste into ChatGPT.",
+            launch_url=launch_url,
+            note=note,
         )
 
-    if raw_target == "claude":
+    if raw_target in _CLI_TARGETS:
+        binary, note = _CLI_TARGETS[raw_target]
+        canonical = "claude_code" if binary == "claude" else binary
         return FollowUpHandoff(
-            target_tool="claude",
-            handoff_mode="copy_and_open",
-            anchor=anchor,
-            prompt_text=prompt_text,
-            launch_url="https://claude.ai/new",
-            note="claude.ai/new?q= is deprecated; copy structured context + Node Anchor and paste into Claude.",
-        )
-
-    if raw_target == "gemini":
-        return FollowUpHandoff(
-            target_tool="gemini",
-            handoff_mode="copy_and_open",
-            anchor=anchor,
-            prompt_text=prompt_text,
-            launch_url="https://gemini.google.com/app",
-            note="Gemini has no ?q= pre-fill; copy structured context + Node Anchor and paste into Gemini.",
-        )
-
-    if raw_target in {"claude_code", "claude-code"}:
-        cmd = f"claude {shlex.quote(prompt_text)}"
-        return FollowUpHandoff(
-            target_tool="claude_code",
+            target_tool=canonical,
             handoff_mode="cli_command",
             anchor=anchor,
             prompt_text=prompt_text,
-            cli_command=cmd,
-            note="Run in your project directory to continue this branch in Claude Code.",
-        )
-
-    if raw_target == "codex":
-        cmd = f"codex {shlex.quote(prompt_text)}"
-        return FollowUpHandoff(
-            target_tool="codex",
-            handoff_mode="cli_command",
-            anchor=anchor,
-            prompt_text=prompt_text,
-            cli_command=cmd,
-            note="Run in your project directory to continue this branch in Codex CLI.",
+            cli_command=f"{binary} {shlex.quote(prompt_text)}",
+            note=note,
         )
 
     return FollowUpHandoff(

@@ -62,89 +62,63 @@ def _compute_tree_positions(
     *,
     direction: str = "TB",
 ) -> dict[str, tuple[int, int]]:
-    """Compute guaranteed non-overlapping hierarchical coordinates for every node."""
+    """Compute guaranteed non-overlapping hierarchical coordinates for TB or LR layout."""
+    is_lr = direction.upper() == "LR"
     children_map: dict[str, list[TopicNode]] = {}
     for node in tree.nodes:
         if node.parent_id is not None:
             children_map.setdefault(node.parent_id, []).append(node)
 
+    # Primary axis = depth progression (X for LR, Y for TB)
+    # Cross axis = sibling spread (Y for LR, X for TB)
+    cross_gap = V_GAP if is_lr else H_GAP
+    own_cross = (lambda nid: heights[nid]) if is_lr else (lambda _nid: NODE_WIDTH)
+
+    if is_lr:
+        depth_primary = lambda d: d * (NODE_WIDTH + H_GAP)
+    else:
+        depth_max_h: dict[int, int] = {}
+        for node, depth in tree.walk_preorder():
+            depth_max_h[depth] = max(depth_max_h.get(depth, 0), heights[node.id])
+        depth_y: dict[int, int] = {}
+        running = 0
+        for d in sorted(depth_max_h):
+            depth_y[d] = running
+            running += depth_max_h[d] + V_GAP
+        depth_primary = lambda d: depth_y[d]
+
+    span_cache: dict[str, int] = {}
+
+    def _span(nid: str) -> int:
+        kids = children_map.get(nid, [])
+        own = own_cross(nid)
+        if not kids:
+            span_cache[nid] = own
+            return own
+        kids_total = sum(_span(k.id) for k in kids) + cross_gap * (len(kids) - 1)
+        span_cache[nid] = max(own, kids_total)
+        return span_cache[nid]
+
+    _span(tree.root_id)
+
     positions: dict[str, tuple[int, int]] = {}
 
-    if direction.upper() == "LR":
-        # Subtree vertical spans for left-to-right layout
-        span_cache: dict[str, int] = {}
-
-        def _vspan(nid: str) -> int:
-            kids = children_map.get(nid, [])
-            own = heights[nid]
-            if not kids:
-                span_cache[nid] = own
-                return own
-            kids_total = sum(_vspan(k.id) for k in kids) + V_GAP * (len(kids) - 1)
-            span_cache[nid] = max(own, kids_total)
-            return span_cache[nid]
-
-        _vspan(tree.root_id)
-
-        def _place_lr(nid: str, depth: int, top_y: int) -> None:
-            span = span_cache[nid]
-            h = heights[nid]
-            x = depth * (NODE_WIDTH + H_GAP)
-            y = top_y + (span - h) // 2
-            positions[nid] = (int(x), int(y))
-
-            kids = children_map.get(nid, [])
-            if not kids:
-                return
-            kids_total = sum(span_cache[k.id] for k in kids) + V_GAP * (len(kids) - 1)
-            cursor_y = top_y + (span - kids_total) // 2
-            for k in kids:
-                _place_lr(k.id, depth + 1, cursor_y)
-                cursor_y += span_cache[k.id] + V_GAP
-
-        _place_lr(tree.root_id, 0, 0)
-        return positions
-
-    # Default TB (top-to-bottom) layout with per-depth Y bands so tall cards never overlap rows
-    depth_max_height: dict[int, int] = {}
-    for node, depth in tree.walk_preorder():
-        depth_max_height[depth] = max(depth_max_height.get(depth, 0), heights[node.id])
-
-    depth_y: dict[int, int] = {}
-    running_y = 0
-    for d in sorted(depth_max_height):
-        depth_y[d] = running_y
-        running_y += depth_max_height[d] + V_GAP
-
-    hspan_cache: dict[str, int] = {}
-
-    def _hspan(nid: str) -> int:
-        kids = children_map.get(nid, [])
-        if not kids:
-            hspan_cache[nid] = NODE_WIDTH
-            return NODE_WIDTH
-        kids_total = sum(_hspan(k.id) for k in kids) + H_GAP * (len(kids) - 1)
-        hspan_cache[nid] = max(NODE_WIDTH, kids_total)
-        return hspan_cache[nid]
-
-    _hspan(tree.root_id)
-
-    def _place_tb(nid: str, depth: int, left_x: int) -> None:
-        span = hspan_cache[nid]
-        x = left_x + (span - NODE_WIDTH) // 2
-        y = depth_y[depth]
-        positions[nid] = (int(x), int(y))
+    def _place(nid: str, depth: int, cross_start: int) -> None:
+        span = span_cache[nid]
+        primary = depth_primary(depth)
+        cross = cross_start + (span - own_cross(nid)) // 2
+        positions[nid] = (int(primary), int(cross)) if is_lr else (int(cross), int(primary))
 
         kids = children_map.get(nid, [])
         if not kids:
             return
-        kids_total = sum(hspan_cache[k.id] for k in kids) + H_GAP * (len(kids) - 1)
-        cursor_x = left_x + (span - kids_total) // 2
+        kids_total = sum(span_cache[k.id] for k in kids) + cross_gap * (len(kids) - 1)
+        cursor = cross_start + (span - kids_total) // 2
         for k in kids:
-            _place_tb(k.id, depth + 1, cursor_x)
-            cursor_x += hspan_cache[k.id] + H_GAP
+            _place(k.id, depth + 1, cursor)
+            cursor += span_cache[k.id] + cross_gap
 
-    _place_tb(tree.root_id, 0, 0)
+    _place(tree.root_id, 0, 0)
     return positions
 
 

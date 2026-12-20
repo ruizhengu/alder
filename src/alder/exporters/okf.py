@@ -10,6 +10,7 @@ Strictly follows OKF v0.3 rules:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -42,8 +43,13 @@ def slugify(text: str, fallback: str = "topic") -> str:
 
 
 def topic_filename(node: TopicNode) -> str:
-    """Return deterministic relative filename inside `topics/` for a TopicNode."""
-    short_id = re.sub(r"[^a-zA-Z0-9_-]+", "_", node.id)[:24]
+    """Return deterministic, collision-safe filename inside `topics/` for a TopicNode."""
+    clean_id = re.sub(r"[^a-zA-Z0-9_-]+", "_", node.id)
+    if len(clean_id) > 24:
+        digest = hashlib.sha256(node.id.encode("utf-8")).hexdigest()[:8]
+        short_id = f"{clean_id[:15]}_{digest}"
+    else:
+        short_id = clean_id
     slug = slugify(node.title, fallback="node")
     return f"{slug}--{short_id}.md"
 
@@ -272,22 +278,28 @@ def _render_topics_subindex(tree: TopicTree, file_map: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
-def _render_log_md(tree: TopicTree) -> str:
-    """Chronological OKF log.md without concept frontmatter, using ISO 8601 date headings."""
+def _render_log_md(tree: TopicTree, existing_log: str | None = None) -> str:
+    """Chronological OKF log.md without concept frontmatter, preserving prior entries."""
     date_part = (tree.updated_at or "2026-01-01")[:10]
     total_conclusions = sum(len(n.conclusions) for n in tree.nodes)
     total_open = sum(
         1 for n in tree.nodes for q in n.open_questions if q.status == QuestionStatus.OPEN
     )
-    lines = [
-        "# Change Log",
-        "",
-        f"## {date_part}",
-        f"- **Export** Generated deterministic OKF v{OKF_VERSION} bundle for `{tree.id}` (revision {tree.revision}): "
-        f"{len(tree.nodes)} topic nodes, {total_conclusions} conclusions, {total_open} open questions.",
-        "",
-    ]
-    return "\n".join(lines)
+    entry = (
+        f"- **Export** Generated deterministic OKF v{OKF_VERSION} bundle for `{tree.id}` "
+        f"(revision {tree.revision}): {len(tree.nodes)} topic nodes, "
+        f"{total_conclusions} conclusions, {total_open} open questions."
+    )
+    heading = f"## {date_part}"
+
+    if existing_log and existing_log.strip():
+        if entry in existing_log:
+            return existing_log if existing_log.endswith("\n") else existing_log + "\n"
+        if heading in existing_log:
+            return existing_log.rstrip() + "\n" + entry + "\n"
+        return existing_log.rstrip() + f"\n\n{heading}\n{entry}\n"
+
+    return f"# Change Log\n\n{heading}\n{entry}\n"
 
 
 def export_okf_bundle(
@@ -311,6 +323,12 @@ def export_okf_bundle(
     file_map: dict[str, str] = {
         node.id: f"topics/{topic_filename(node)}" for node, _ in tree.walk_preorder()
     }
+    expected_names = {Path(rel).name for rel in file_map.values()} | {"index.md"}
+
+    # Remove stale topic files left behind by deleted/merged nodes
+    for old_md in topics_dir.glob("*.md"):
+        if old_md.name not in expected_names:
+            old_md.unlink()
 
     written_topics: dict[str, Path] = {}
     for node, _ in tree.walk_preorder():
@@ -343,7 +361,8 @@ def export_okf_bundle(
     )
 
     log_file = out_dir / "log.md"
-    log_file.write_text(_render_log_md(tree), encoding="utf-8")
+    existing_log = log_file.read_text(encoding="utf-8") if log_file.is_file() else None
+    log_file.write_text(_render_log_md(tree, existing_log), encoding="utf-8")
 
     json_snapshot: Path | None = None
     if include_json:

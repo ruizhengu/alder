@@ -254,6 +254,33 @@ class TestExportersAndCLI(unittest.TestCase):
             handoff = json.loads(buf.getvalue())
             self.assertEqual(handoff["handoff_mode"], "copy_and_open")
 
+    def test_okf_export_cleans_stale_topics_appends_log_and_avoids_id_collisions(self) -> None:
+        from alder.exporters.okf import topic_filename
+
+        # Collision-safe filenames for long IDs sharing a 24-char prefix
+        n1 = TopicNode(id="shared_prefix_0123456789_alpha", parent_id="root", title="Same Title")
+        n2 = TopicNode(id="shared_prefix_0123456789_beta", parent_id="root", title="Same Title")
+        self.assertNotEqual(topic_filename(n1), topic_filename(n2))
+
+        tree = _sample_tree()
+        with tempfile.TemporaryDirectory() as tmp:
+            export_okf_bundle(tree, tmp)
+            # Remove a leaf node and bump revision; stale file must be cleaned and log.md appended
+            tree.nodes = [n for n in tree.nodes if n.id != "lease_reads"]
+            tree.revision = 5
+            tree.updated_at = "2026-12-21T10:00:00Z"
+            export_okf_bundle(tree, tmp)
+
+            topic_md_files = [p.name for p in (Path(tmp) / "topics").glob("*.md") if p.name != "index.md"]
+            self.assertEqual(len(topic_md_files), 3)
+            self.assertFalse(any("lease_reads" in name for name in topic_md_files))
+
+            log_text = (Path(tmp) / "log.md").read_text(encoding="utf-8")
+            self.assertIn("## 2026-12-20", log_text)
+            self.assertIn("## 2026-12-21", log_text)
+            self.assertIn("revision 4", log_text)
+            self.assertIn("revision 5", log_text)
+
 
 if __name__ == "__main__":
     unittest.main()
