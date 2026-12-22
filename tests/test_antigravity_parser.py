@@ -61,6 +61,27 @@ class TestAntigravityParser(unittest.TestCase):
         self.assertTrue(conv.metadata["is_subagent"])
         self.assertEqual(len(conv.turns), 2)
 
+    def test_detects_system_initiated_subagent_and_derives_readable_title(self) -> None:
+        # Mirrors real Antigravity subagents (step 0 is SYSTEM_MESSAGE, zero USER_INPUT)
+        sub_lines = [
+            '{"step_index":0,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","created_at":"2026-12-22T12:22:17Z","content":"<SYSTEM_MESSAGE>sender=parent-uuid content=Verify UI</SYSTEM_MESSAGE>"}',
+            '{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-22T12:22:25Z","content":"## Browser Verification Passed\\nAll 6 checks succeeded."}',
+        ]
+        sub_conv = parse_antigravity_jsonl(sub_lines)
+        self.assertTrue(sub_conv.metadata["is_subagent"])
+        # Even if shown via subagent toggle, title is readable (not "Antigravity 43a31818")
+        self.assertEqual(sub_conv.title, "Browser Verification Passed")
+
+        # Slash command + raw file path on lines 1-2 should skip to readable intent line
+        goal_lines = [
+            '{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-20T22:01:43Z","content":"<USER_REQUEST>\\n/goal\\n/Users/dev/kickoff.md\\nBuild the Alder MVP in /Users/dev/Projects/side_projects/alder\\n</USER_REQUEST>"}',
+            '{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-20T22:02:00Z","content":"Done!"}',
+        ]
+        goal_conv = parse_antigravity_jsonl(goal_lines)
+        self.assertFalse(goal_conv.metadata["is_subagent"])
+        self.assertTrue(goal_conv.title.startswith("Build the Alder MVP"))
+        self.assertEqual(goal_conv.metadata["cwd"], "alder")
+
 
 if __name__ == "__main__":
     unittest.main()

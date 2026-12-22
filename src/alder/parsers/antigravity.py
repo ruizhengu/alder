@@ -19,6 +19,7 @@ from alder.parsers.base import (
     NoiseReport,
     Turn,
     collect_anchors,
+    derive_readable_title,
     iter_jsonl_objects,
 )
 from alder.parsers.noise_filter import NoiseFilterConfig, apply_noise_filter
@@ -30,6 +31,7 @@ _STRIP_META_BLOCKS_RE = re.compile(
     re.DOTALL,
 )
 _BRAIN_UUID_RE = re.compile(r"/brain/([A-Za-z0-9._-]+)/")
+_WORKSPACE_HINT_RE = re.compile(r"/(?:Projects|projects|workspace|repos|src)/(?:[^/\s]+/)?([A-Za-z0-9._-]+)")
 
 
 def _clean_user_input(raw: str) -> tuple[str, bool]:
@@ -217,21 +219,16 @@ def parse_antigravity_jsonl(
         dropped_events += 1
 
     conv_id = _infer_conversation_id(source_path, events)
-    first_user = next((t.text for t in turns if t.role == "user"), "")
-    title_seed = ""
-    for candidate_line in first_user.splitlines():
-        line_s = candidate_line.strip()
-        if not line_s:
-            continue
-        # Skip bare slash-command prefixes like "/goal" or "/plan" when deriving a title
-        if line_s.startswith("/") and " " not in line_s and len(line_s) <= 24:
-            continue
-        title_seed = line_s[:80]
-        break
-    if not title_seed and first_user:
-        title_seed = first_user.splitlines()[0][:80].strip()
-    title = title_seed or f"Antigravity {conv_id[:8]}"
-    is_subagent = first_user_has_tag is False
+    title = derive_readable_title(turns, fallback=f"Antigravity {conv_id[:8]}")
+    # Real Antigravity subagents either start with SYSTEM_MESSAGE (zero USER_INPUT)
+    # or have a USER_INPUT without <USER_REQUEST>. Top-level user sessions always carry <USER_REQUEST>.
+    is_subagent = first_user_has_tag is not True
+
+    inferred_project: str | None = None
+    first_user_text = next((t.text for t in turns if t.role == "user"), "")
+    m_proj = _WORKSPACE_HINT_RE.search(first_user_text)
+    if m_proj:
+        inferred_project = m_proj.group(1)
 
     conv = Conversation(
         id=conv_id,
@@ -253,7 +250,7 @@ def parse_antigravity_jsonl(
             estimated_tokens_before=tokens_before,
             estimated_tokens_after=sum(estimate_tokens(t.text) for t in turns),
         ),
-        metadata={"is_subagent": is_subagent},
+        metadata={"is_subagent": is_subagent, "cwd": inferred_project},
     )
     if filter_noise:
         conv = apply_noise_filter(conv, noise_config)

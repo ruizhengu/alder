@@ -5,10 +5,79 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
+import re
 from typing import Any, Iterable
 
 from alder.models import SourceTool
 from alder.schema import NodeAnchor, estimate_tokens, extract_node_anchors
+
+_ANCHOR_STRIP_RE = re.compile(r"\[alder:node=[^\]]+\]")
+_BARE_PATH_RE = re.compile(r"^(?:~|/|[A-Za-z]:\\)\S+$")
+_BARE_URL_RE = re.compile(r"^https?://\S+$", re.IGNORECASE)
+_TRIVIAL_GREETINGS = {"hi", "hello", "hey", "yo", "test", "ping", "ok", "thanks", "你好", "您好", "测试"}
+
+
+def derive_readable_title(turns: Iterable["Turn"], fallback: str, *, max_len: int = 84) -> str:
+    """Derive a clean, human-readable session title from turns without an LLM.
+
+    Skips bare slash commands (`/goal`), bare file paths, URLs, Node Anchors,
+    and tiny greetings; falls back to the first clean assistant heading/line
+    before ever falling back to a UUID label.
+    """
+    turn_list = list(turns)
+
+    def _clean_line(raw: str) -> str:
+        s = _ANCHOR_STRIP_RE.sub("", raw or "").strip()
+        s = re.sub(r"^[#>*\-\s`]+", "", s).strip()
+        s = re.sub(r"[*_`]+$", "", s).strip()
+        s = re.sub(r"\s+", " ", s)
+        return s
+
+    def _is_meaningful(line: str) -> bool:
+        if len(line) < 6:
+            return False
+        if line.lower() in _TRIVIAL_GREETINGS:
+            return False
+        if line.startswith("/") and " " not in line and len(line) <= 28:
+            return False
+        if _BARE_PATH_RE.match(line) or _BARE_URL_RE.match(line):
+            return False
+        # Skip raw system/XML tags or JSON dumps
+        if line.startswith(("<", "{", "[")):
+            return False
+        return True
+
+    def _clip(text: str) -> str:
+        if len(text) <= max_len:
+            return text
+        cut = text[: max_len - 1].rsplit(" ", 1)[0].strip()
+        return (cut if len(cut) >= max_len // 2 else text[: max_len - 1].strip()) + "…"
+
+    # 1. Try meaningful lines from the first user turn
+    for t in turn_list:
+        if t.role != "user":
+            continue
+        for raw_line in t.text.splitlines():
+            cleaned = _clean_line(raw_line)
+            if _is_meaningful(cleaned):
+                return _clip(cleaned)
+
+    # 2. Fallback: first Markdown heading or meaningful line from first assistant turn
+    for t in turn_list:
+        if t.role != "assistant":
+            continue
+        for raw_line in t.text.splitlines():
+            stripped = raw_line.strip()
+            if stripped.startswith("#"):
+                cleaned = _clean_line(stripped)
+                if _is_meaningful(cleaned):
+                    return _clip(cleaned)
+        for raw_line in t.text.splitlines():
+            cleaned = _clean_line(raw_line)
+            if _is_meaningful(cleaned):
+                return _clip(cleaned)
+
+    return fallback
 
 
 def collect_anchors(texts: Iterable[str]) -> list[NodeAnchor]:
