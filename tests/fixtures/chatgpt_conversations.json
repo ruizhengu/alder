@@ -1,0 +1,105 @@
+[
+  {
+    "id": "conv_gpt_raft",
+    "title": "Raft vs Paxos & Pre-Vote",
+    "create_time": 1766188800.0,
+    "update_time": 1766189400.0,
+    "current_node": "n_asst_2",
+    "mapping": {
+      "n_root": {
+        "id": "n_root",
+        "parent": null,
+        "children": ["n_sys"],
+        "message": null
+      },
+      "n_sys": {
+        "id": "n_sys",
+        "parent": "n_root",
+        "children": ["n_user_1"],
+        "message": {
+          "id": "m_sys",
+          "author": {"role": "system"},
+          "content": {"content_type": "text", "parts": ["You are a helpful assistant."]}
+        }
+      },
+      "n_user_1": {
+        "id": "n_user_1",
+        "parent": "n_sys",
+        "children": ["n_tool_1", "n_abandoned"],
+        "message": {
+          "id": "m_u1",
+          "author": {"role": "user"},
+          "create_time": 1766188810.0,
+          "content": {
+            "content_type": "text",
+            "parts": ["[alder:node=tree_consensus/raft_core] Why is Raft easier to implement than Multi-Paxos?"]
+          }
+        }
+      },
+      "n_abandoned": {
+        "id": "n_abandoned",
+        "parent": "n_user_1",
+        "children": [],
+        "message": {
+          "id": "m_abandoned",
+          "author": {"role": "assistant"},
+          "content": {"content_type": "text", "parts": ["Old regenerated branch that should not appear."]}
+        }
+      },
+      "n_tool_1": {
+        "id": "n_tool_1",
+        "parent": "n_user_1",
+        "children": ["n_asst_1"],
+        "message": {
+          "id": "m_tool",
+          "author": {"role": "tool"},
+          "content": {"content_type": "execution_output", "parts": ["raw browser search dump..."]}
+        }
+      },
+      "n_asst_1": {
+        "id": "n_asst_1",
+        "parent": "n_tool_1",
+        "children": ["n_user_2"],
+        "message": {
+          "id": "m_a1",
+          "author": {"role": "assistant"},
+          "create_time": 1766188850.0,
+          "metadata": {"model_slug": "gpt-4o"},
+          "content": {
+            "content_type": "text",
+            "parts": ["Raft separates leader election, log replication, and safety with strong leader log completeness."]
+          }
+        }
+      },
+      "n_user_2": {
+        "id": "n_user_2",
+        "parent": "n_asst_1",
+        "children": ["n_asst_2"],
+        "message": {
+          "id": "m_u2",
+          "author": {"role": "user"},
+          "create_time": 1766189100.0,
+          "content": {
+            "content_type": "text",
+            "parts": ["Pre-Vote 机制是如何防止网络分区下的任期膨胀的？"]
+          }
+        }
+      },
+      "n_asst_2": {
+        "id": "n_asst_2",
+        "parent": "n_user_2",
+        "children": [],
+        "message": {
+          "id": "m_a2",
+          "author": {"role": "assistant"},
+          "create_time": 1766189200.0,
+          "metadata": {"model_slug": "gpt-4o"},
+          "content": {
+            "content_type": "text",
+            "parts": ["结论：Pre-Vote 阶段不递增 term，只有确认能拿到多数派预投票后才发起正式选举，避免孤立节点破坏现有 Leader。"]
+          }
+        }
+      }
+    }
+  }
+]

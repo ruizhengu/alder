@@ -1,0 +1,10 @@
+{"timestamp":"2026-12-20T10:00:00Z","type":"session_meta","payload":{"session_id":"codex_sess_01","cwd":"/Users/dev/alder","cli_version":"0.28.0","model_provider":"openai"}}
+{"timestamp":"2026-12-20T10:00:01Z","type":"turn_context","payload":{"model":"o3-mini","effort":"medium"}}
+{"timestamp":"2026-12-20T10:00:02Z","type":"event_msg","payload":{"type":"user_message","message":"[alder:node=tree_export/json_canvas] Does JSON Canvas 1.0 support relative file paths for Obsidian vaults?"}}
+{"timestamp":"2026-12-20T10:00:03Z","type":"event_msg","payload":{"type":"task_started"}}
+{"timestamp":"2026-12-20T10:00:04Z","type":"response_item","payload":{"type":"reasoning","summary":"Checking JSON Canvas 1.0 spec..."}}
+{"timestamp":"2026-12-20T10:00:05Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"cmd\":\"rg jsoncanvas docs/\"}"}}
+{"timestamp":"2026-12-20T10:00:06Z","type":"response_item","payload":{"type":"function_call_output","output":"docs/spec.md:12: file nodes use vault-relative paths"}}
+{"timestamp":"2026-12-20T10:00:08Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Conclusion: Yes — JSON Canvas 1.0 `file` nodes expect vault-relative paths like `topics/raft-core.md`, and node array order determines z-index."}]}}
+{"timestamp":"2026-12-20T10:00:09Z","type":"token_usage_record","payload":{"input_tokens":800,"output_tokens":120}}
+{"timestamp":"2026-12-20T10:00:09Z","type":"event_msg","payload":{"type":"task_complete"}}

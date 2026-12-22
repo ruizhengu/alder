@@ -1,0 +1,48 @@
+[
+  {
+    "uuid": "claude_conv_01",
+    "name": "SQLite FTS5 & WAL Concurrency",
+    "created_at": "2026-12-19T14:00:00Z",
+    "updated_at": "2026-12-19T14:20:00Z",
+    "chat_messages": [
+      {
+        "uuid": "cm_1",
+        "sender": "human",
+        "created_at": "2026-12-19T14:00:00Z",
+        "content": [
+          {
+            "type": "text",
+            "text": "[alder:node=tree_storage/sqlite_wal] Should we parse Cursor state.vscdb directly while Cursor is running?"
+          }
+        ],
+        "files": [{"file_name": "schema.sql", "file_size": 2048}]
+      },
+      {
+        "uuid": "cm_2",
+        "sender": "assistant",
+        "created_at": "2026-12-19T14:01:00Z",
+        "content": [
+          {
+            "type": "thinking",
+            "text": "Internal reasoning chain that should be stripped from distilled transcript..."
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_1",
+            "name": "web_search",
+            "input": {"query": "cursor state.vscdb sqlite busy"}
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_1",
+            "content": "large raw search snippet payload..."
+          },
+          {
+            "type": "text",
+            "text": "Decision: Never read live Cursor state.vscdb in v0.1 because multi-GB WAL files risk SQLITE_BUSY and corruption. Read agent-transcripts/*.jsonl instead."
+          }
+        ]
+      }
+    ]
+  }
+]
