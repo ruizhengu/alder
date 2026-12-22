@@ -140,6 +140,7 @@ class TestParsersAndNoiseFilter(unittest.TestCase):
                 SourceTool.CLAUDE_CODE,
                 SourceTool.CODEX,
                 SourceTool.CURSOR,
+                SourceTool.ANTIGRAVITY,
                 SourceTool.PERPLEXITY,
             },
         )

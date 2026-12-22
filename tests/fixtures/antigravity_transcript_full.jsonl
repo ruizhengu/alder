@@ -1,0 +1,1 @@
+{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-20T22:01:48Z","model":"gemini-4-neon-high","content":"Decision: Bundle the zero-dependency Python sidecar inside SwiftUI WKWebView with a per-launch ALDER_SESSION_TOKEN and a Swift /internal/apple-fm callback for native macOS 26 FoundationModels."}
