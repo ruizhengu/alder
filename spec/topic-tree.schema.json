@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ruizhengu/alder/spec/topic-tree.schema.json",
+  "title": "Alder Canonical Topic Tree v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "root_id",
+    "nodes",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "default": ""
+    },
+    "root_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/TopicNode" }
+    }
+  },
+  "$defs": {
+    "SourceTool": {
+      "type": "string",
+      "enum": [
+        "chatgpt",
+        "claude",
+        "perplexity",
+        "claude_code",
+        "codex",
+        "cursor",
+        "markdown",
+        "unknown"
+      ]
+    },
+    "ProvenanceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source_tool",
+        "conversation_id",
+        "turn_id",
+        "role",
+        "excerpt"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "source_tool": { "$ref": "#/$defs/SourceTool" },
+        "conversation_id": { "type": "string", "minLength": 1 },
+        "conversation_title": { "type": "string", "default": "" },
+        "turn_id": { "type": "string", "minLength": 1 },
+        "turn_index": { "type": "integer", "minimum": 0, "default": 0 },
+        "role": { "type": "string", "enum": ["user", "assistant", "system"] },
+        "timestamp": { "type": ["string", "null"], "default": null },
+        "excerpt": { "type": "string" },
+        "source_uri": { "type": ["string", "null"], "default": null }
+      }
+    },
+    "Conclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "minLength": 1 },
+        "confidence": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "default": "medium"
+        },
+        "provenance_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "created_at": { "type": ["string", "null"], "default": null },
+        "updated_at": { "type": ["string", "null"], "default": null }
+      }
+    },
+    "DecisionRationale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "decision", "rationale"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "decision": { "type": "string", "minLength": 1 },
+        "rationale": { "type": "string", "minLength": 1 },
+        "alternatives_rejected": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "provenance_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "created_at": { "type": ["string", "null"], "default": null }
+      }
+    },
+    "OpenQuestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "question"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "question": { "type": "string", "minLength": 1 },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"],
+          "default": "open"
+        },
+        "resolution": { "type": ["string", "null"], "default": null },
+        "provenance_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "created_at": { "type": ["string", "null"], "default": null },
+        "resolved_at": { "type": ["string", "null"], "default": null }
+      }
+    },
+    "TopicNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "parent_id",
+        "title",
+        "conclusions",
+        "decision_rationales",
+        "open_questions",
+        "source_tools",
+        "provenance"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "parent_id": { "type": ["string", "null"] },
+        "title": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string", "default": "" },
+        "conclusions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Conclusion" }
+        },
+        "decision_rationales": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DecisionRationale" }
+        },
+        "open_questions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OpenQuestion" }
+        },
+        "source_tools": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SourceTool" },
+          "uniqueItems": true
+        },
+        "provenance": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProvenanceRef" }
+        },
+        "pinned": { "type": "boolean", "default": false },
+        "status": {
+          "type": "string",
+          "enum": ["active", "draft", "verified", "archived"],
+          "default": "active"
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "created_at": { "type": ["string", "null"], "default": null },
+        "updated_at": { "type": ["string", "null"], "default": null }
+      }
+    }
+  }
+}

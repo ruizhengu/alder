@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "alder"
+version = "0.1.0"
+description = "Open Topic-Tree format, stateless cross-AI chat parsers, CLI tool-call noise filter, OKF/JSON Canvas exporters, and local stdio MCP server."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Ruizhen Gu" },
+]
+keywords = [
+    "alder",
+    "topic-tree",
+    "okf",
+    "json-canvas",
+    "obsidian",
+    "mcp",
+    "ai-conversations",
+    "sensemaking",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = []
+
+[project.scripts]
+alder = "alder.cli:main"
+alder-mcp = "alder.mcp_server:main"
+
+[project.urls]
+Homepage = "https://github.com/ruizhengu/alder"
+Repository = "https://github.com/ruizhengu/alder"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/alder"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
