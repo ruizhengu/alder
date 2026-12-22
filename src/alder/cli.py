@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from alder.discovery import DEFAULT_DISCOVERY_TOOLS, discover_local_sessions
 from alder.exporters import export_okf_bundle
 from alder.followup import build_followup_handoff
 from alder.models import QuestionStatus, TopicTree
@@ -122,6 +123,33 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_scan(args: argparse.Namespace) -> int:
+    tools = (
+        [t.strip() for t in args.tools.split(",") if t.strip()]
+        if args.tools
+        else list(DEFAULT_DISCOVERY_TOOLS)
+    )
+    sessions = discover_local_sessions(
+        home=args.home,
+        tools=tools,
+        include_subagents=args.include_subagents,
+        limit=args.limit,
+    )
+    if args.json:
+        print(json.dumps([s.to_dict() for s in sessions], indent=2, ensure_ascii=False))
+    else:
+        if not sessions:
+            print("No local agent sessions discovered.")
+        for s in sessions:
+            pct = s.noise_reduction_ratio * 100
+            sub_tag = " [subagent]" if s.is_subagent else ""
+            print(
+                f"[{s.source_tool.value}] {s.title}{sub_tag} | project={s.project_label} "
+                f"| turns={s.turn_count} | signal={s.signal_score} | noise_filtered={pct:.0f}%"
+            )
+    return 0
+
+
 def _cmd_mcp(args: argparse.Namespace) -> int:
     from alder.mcp_server import run_stdio_server
 
@@ -168,6 +196,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_anc.add_argument("--question", default="", help="Optional follow-up question.")
     p_anc.add_argument("--json", action="store_true", help="Emit JSON handoff.")
     p_anc.set_defaults(func=_cmd_anchor)
+
+    p_scan = sub.add_parser(
+        "scan",
+        help="Discover local Claude Code, Codex CLI, and Antigravity sessions (read-only).",
+    )
+    p_scan.add_argument(
+        "--tools",
+        default=None,
+        help="Comma-separated tools (default: claude_code,codex,antigravity; optional: cursor).",
+    )
+    p_scan.add_argument("--home", default=None, help="Override home directory.")
+    p_scan.add_argument("--include-subagents", action="store_true", help="Include Antigravity subagent transcripts.")
+    p_scan.add_argument("--limit", type=int, default=50, help="Max sessions to inspect.")
+    p_scan.add_argument("--json", action="store_true", help="Emit JSON output.")
+    p_scan.set_defaults(func=_cmd_scan)
 
     p_mcp = sub.add_parser("mcp", help="Run the local stdio MCP server against exported TopicTree folders.")
     p_mcp.add_argument("--dir", required=True, help="Directory containing exported Alder Topic Tree bundles.")
