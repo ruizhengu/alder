@@ -203,6 +203,7 @@ class TestStdioMCPServer(unittest.TestCase):
             responses = _run_mcp_exchange(
                 Path(tmp),
                 [
+                    [],  # Non-dict JSON must return -32600 instead of crashing
                     {
                         "jsonrpc": "2.0",
                         "id": 1,
@@ -214,16 +215,19 @@ class TestStdioMCPServer(unittest.TestCase):
                         "id": 2,
                         "method": "tools/call",
                         "params": {
-                            "name": "search_conclusions",
-                            "arguments": {"query": "Pre-Vote"},
+                            "name": "get_node_context",
+                            "arguments": {"tree_id": "tree_raft", "node_id": "root"},
                         },
                     },
                 ],
             )
-            trees = json.loads(responses[0]["result"]["content"][0]["text"])
+            self.assertEqual(responses[0]["error"]["code"], -32600)
+            trees = json.loads(responses[1]["result"]["content"][0]["text"])
             self.assertEqual(trees[0]["tree_id"], "tree_raft")
-            hits = json.loads(responses[1]["result"]["content"][0]["text"])
-            self.assertGreaterEqual(len(hits), 1)
+            ctx = json.loads(responses[2]["result"]["content"][0]["text"])
+            self.assertEqual(ctx["conclusions"][0]["confidence"], "high")
+            self.assertEqual(len(ctx["decision_rationales"]), 1)
+            self.assertEqual(len(ctx["provenance"]), 1)
 
 
 if __name__ == "__main__":

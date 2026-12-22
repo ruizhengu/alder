@@ -20,7 +20,9 @@ from typing import Any, TextIO
 from alder.models import (
     Conclusion,
     ConfidenceLevel,
+    DecisionRationale,
     OpenQuestion,
+    ProvenanceRef,
     QuestionStatus,
     SourceTool,
     TopicNode,
@@ -98,26 +100,63 @@ def _load_tree_from_okf_dir(bundle_dir: Path) -> TopicTree | None:
         if parent_id is None and root_id is None:
             root_id = node_id
 
-        # Extract conclusions and open questions from standard OKF sections
+        # Extract conclusions, decision rationales, open questions, and provenance from OKF sections
         conclusions: list[Conclusion] = []
+        decision_rationales: list[DecisionRationale] = []
         open_questions: list[OpenQuestion] = []
+        provenance: list[ProvenanceRef] = []
         section = ""
+        current_decision: str | None = None
+        current_why: str | None = None
+        current_rejected: list[str] = []
+
+        def _flush_rationale() -> None:
+            nonlocal current_decision, current_why, current_rejected
+            if current_decision and current_why:
+                decision_rationales.append(
+                    DecisionRationale(
+                        id=f"r_{len(decision_rationales) + 1}",
+                        decision=current_decision,
+                        rationale=current_why,
+                        alternatives_rejected=list(current_rejected),
+                    )
+                )
+            current_decision = None
+            current_why = None
+            current_rejected = []
+
         for line in body.splitlines():
             stripped = line.strip()
             if stripped.startswith("## "):
+                _flush_rationale()
                 section = stripped[3:].strip().lower()
                 continue
             if section == "conclusions" and stripped.startswith("- ") and "No conclusions" not in stripped:
-                cleaned = re.sub(r"^\-\s*(?:\*\*\[(high|medium|low)\]\*\*\s*)?", "", stripped)
+                conf = ConfidenceLevel.MEDIUM
+                m_conf = re.match(r"^\-\s*\*\*\[(high|medium|low)\]\*\*\s*(.*)$", stripped)
+                if m_conf:
+                    conf = ConfidenceLevel(m_conf.group(1))
+                    cleaned = m_conf.group(2)
+                else:
+                    cleaned = stripped[2:]
                 cleaned = re.sub(r"\s*\*\(sources:[^)]+\)\*$", "", cleaned).strip()
                 if cleaned:
                     conclusions.append(
                         Conclusion(
                             id=f"c_{len(conclusions) + 1}",
                             text=cleaned,
-                            confidence=ConfidenceLevel.MEDIUM,
+                            confidence=conf,
                         )
                     )
+            elif section == "decision rationale":
+                if stripped.startswith("- **Decision:**"):
+                    _flush_rationale()
+                    current_decision = stripped.removeprefix("- **Decision:**").strip()
+                elif stripped.startswith("- **Why:**"):
+                    current_why = stripped.removeprefix("- **Why:**").strip()
+                elif stripped.startswith("- **Alternatives rejected:**"):
+                    raw_rej = stripped.removeprefix("- **Alternatives rejected:**").strip()
+                    current_rejected = [x.strip() for x in raw_rej.split(",") if x.strip()]
             elif section == "open questions" and stripped.startswith("- ["):
                 resolved = stripped.startswith("- [x]") or stripped.startswith("- [X]")
                 q_body = stripped[5:].strip()
@@ -133,6 +172,23 @@ def _load_tree_from_okf_dir(bundle_dir: Path) -> TopicTree | None:
                         resolution=resolution,
                     )
                 )
+            elif section == "provenance" and stripped.startswith("- `"):
+                m_prov = re.match(
+                    r'^-\s*`([^`]+)`\s*\[([^\]]+)\]\s*`([^`]+)`#([^\s—(:]+).*?:\s*"(.*)"$',
+                    stripped,
+                )
+                if m_prov:
+                    provenance.append(
+                        ProvenanceRef(
+                            id=m_prov.group(1),
+                            source_tool=SourceTool.coerce(m_prov.group(2)),
+                            conversation_id=m_prov.group(3),
+                            turn_id=m_prov.group(4),
+                            role="assistant",
+                            excerpt=m_prov.group(5),
+                        )
+                    )
+        _flush_rationale()
 
         raw_tools = meta.get("alder_tools")
         tools = (
@@ -147,8 +203,10 @@ def _load_tree_from_okf_dir(bundle_dir: Path) -> TopicTree | None:
                 title=str(meta.get("title") or md_path.stem),
                 summary=str(meta.get("description") or ""),
                 conclusions=conclusions,
+                decision_rationales=decision_rationales,
                 open_questions=open_questions,
                 source_tools=tools,
+                provenance=provenance,
                 pinned=bool(meta.get("alder_pinned", False)),
             )
         )
@@ -584,6 +642,12 @@ def run_stdio_server(
             req = json.loads(line)
         except json.JSONDecodeError as exc:
             err = AlderMCPServer._error(None, -32700, f"Parse error: {exc}")
+            out_stream.write(json.dumps(err, ensure_ascii=False) + "\n")
+            out_stream.flush()
+            continue
+
+        if not isinstance(req, dict):
+            err = AlderMCPServer._error(None, -32600, "Invalid Request: expected JSON object")
             out_stream.write(json.dumps(err, ensure_ascii=False) + "\n")
             out_stream.flush()
             continue
