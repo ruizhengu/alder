@@ -16,6 +16,7 @@ from alder.parsers.base import (
     NoiseReport,
     Turn,
     collect_anchors,
+    derive_readable_title,
     iter_jsonl_objects,
     unix_to_iso,
 )
@@ -100,8 +101,7 @@ def parse_cursor_jsonl(
         )
 
     conv_id = session_id or (Path(source_path).stem if source_path else "cursor_session")
-    first_user = next((t.text for t in turns if t.role == "user"), "")
-    title = (first_user.splitlines()[0][:80].strip() if first_user else "") or f"Cursor {conv_id[:8]}"
+    title = derive_readable_title(turns, fallback=f"Cursor {conv_id[:8]}")
 
     conv = Conversation(
         id=conv_id,

@@ -22,6 +22,7 @@ class SourceTool(StrEnum):
     CLAUDE_CODE = "claude_code"
     CODEX = "codex"
     CURSOR = "cursor"
+    ANTIGRAVITY = "antigravity"
     MARKDOWN = "markdown"
     UNKNOWN = "unknown"
 
@@ -38,6 +39,8 @@ class SourceTool(StrEnum):
             "claude_cli": cls.CLAUDE_CODE,
             "codex_cli": cls.CODEX,
             "cursor_agent": cls.CURSOR,
+            "agy": cls.ANTIGRAVITY,
+            "google_antigravity": cls.ANTIGRAVITY,
             "md": cls.MARKDOWN,
             "paste": cls.MARKDOWN,
         }

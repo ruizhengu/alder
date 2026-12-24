@@ -12,6 +12,7 @@ from alder.parsers.base import (
     NoiseReport,
     Turn,
     collect_anchors,
+    derive_readable_title,
     iter_jsonl_objects,
 )
 from alder.parsers.noise_filter import NoiseFilterConfig, apply_noise_filter
@@ -180,9 +181,8 @@ def parse_codex_jsonl(
 
         dropped_events += 1
 
-    first_user = next((t.text for t in turns if t.role == "user"), "")
-    title_seed = first_user.splitlines()[0][:80].strip() if first_user else ""
-    title = title_seed or (f"Codex ({Path(cwd).name})" if cwd else f"Codex {session_id[:8]}")
+    fallback_title = f"Codex ({Path(cwd).name})" if cwd else f"Codex {session_id[:8]}"
+    title = derive_readable_title(turns, fallback=fallback_title)
 
     conv = Conversation(
         id=session_id,

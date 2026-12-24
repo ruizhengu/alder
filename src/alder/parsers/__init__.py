@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from alder.models import SourceTool
+from alder.parsers.antigravity import parse_antigravity_file, parse_antigravity_jsonl
 from alder.parsers.base import Conversation, NoiseReport, Turn, unix_to_iso
 from alder.parsers.chatgpt import parse_chatgpt_export, parse_chatgpt_file
 from alder.parsers.claude import parse_claude_export, parse_claude_file
@@ -26,6 +27,12 @@ _CODEX_EVENT_TYPES = {
     "event_msg",
     "response_item",
     "token_usage_record",
+}
+_ANTIGRAVITY_EVENT_TYPES = {
+    "USER_INPUT",
+    "PLANNER_RESPONSE",
+    "GENERIC",
+    "SYSTEM_MESSAGE",
 }
 
 
@@ -84,6 +91,8 @@ def detect_text_source(text: str, *, filename: str | Path | None = None) -> Sour
             if not isinstance(obj, dict):
                 continue
             ev_type = obj.get("type")
+            if ev_type in _ANTIGRAVITY_EVENT_TYPES and "step_index" in obj and "source" in obj:
+                return SourceTool.ANTIGRAVITY
             if ev_type in _CODEX_EVENT_TYPES:
                 return SourceTool.CODEX
             if "parentUuid" in obj or "sessionId" in obj or ev_type in {"user", "assistant", "progress", "system"}:
@@ -177,6 +186,15 @@ def parse_text(
                 noise_config=noise_config,
             )
         ]
+    if resolved == SourceTool.ANTIGRAVITY:
+        return [
+            parse_antigravity_jsonl(
+                stripped.splitlines(),
+                source_path=path_str,
+                filter_noise=filter_noise,
+                noise_config=noise_config,
+            )
+        ]
     if resolved in {SourceTool.PERPLEXITY, SourceTool.MARKDOWN}:
         return [
             parse_markdown_paste(
@@ -256,6 +274,8 @@ __all__ = [
     "detect_file_source",
     "detect_text_source",
     "filter_turn_text",
+    "parse_antigravity_file",
+    "parse_antigravity_jsonl",
     "parse_chatgpt_export",
     "parse_chatgpt_file",
     "parse_claude_code_file",
